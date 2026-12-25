@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="darkroom">
+<html lang="zh-CN" data-theme="lightbox">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -7,15 +7,21 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <meta name="theme-color" content="#100f0d" />
+    <meta name="theme-color" content="#f1e6d5" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="胶片架" />
+    <link rel="preconnect" href="https://www.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://lh3.googleusercontent.com" />
+    <link rel="preconnect" href="https://accounts.google.com" />
     <meta name="referrer" content="no-referrer" />
     <script>
       try {
-        if (localStorage.getItem('film-shelf-theme') === 'lightbox') document.documentElement.dataset.theme = 'lightbox';
+        if (localStorage.getItem('film-shelf-theme') === 'darkroom') {
+          document.documentElement.dataset.theme = 'darkroom';
+          document.querySelector('meta[name="theme-color"]').content = '#3b2a1f';
+        }
       } catch (e) {}
     </script>
   </head>

@@ -2,53 +2,72 @@
   --serif: 'Fraunces Variable', 'Songti SC', 'Noto Serif SC', 'STSong', serif;
   --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   --mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, Menlo, monospace;
-  --hand: 'Kaiti SC', 'STKaiti', 'KaiTi', var(--serif);
-  --film: #14100d;
-  color-scheme: dark;
 }
 
-/* 暗房：深色 */
+/* 看片台：默认，明亮的暖米色 */
 :root,
+:root[data-theme='lightbox'] {
+  color-scheme: light;
+  --bg-base: #f1e6d5;
+  --tint-amount: 14%;
+  --ink: #2a1f16;
+  --bg: var(--bg-base);
+  --text: var(--ink);
+  --muted: #67553f;
+  --faint: #78654e;
+  --line: rgba(70, 45, 20, 0.14);
+  --line-strong: rgba(70, 45, 20, 0.3);
+  --hover: rgba(70, 45, 20, 0.08);
+  --card: #faf3e7;
+  --accent: #b03f28;
+  --edge-text: #8a4c0c;
+  --glow: #fffaf0;
+  --shadow: rgba(84, 52, 20, 0.32);
+  --lb-bg: #f7efe2;
+  --grain: 0.07;
+}
+
+/* 暗房：暖棕色，像安全灯下的木桌 */
 :root[data-theme='darkroom'] {
-  --bg: #100f0d;
-  --text: #ece6db;
-  --muted: #9c958a;
-  --faint: #645e55;
-  --line: rgba(236, 230, 219, 0.09);
-  --line-strong: rgba(236, 230, 219, 0.2);
-  --hover: rgba(236, 230, 219, 0.07);
-  --card: #171512;
-  --card-hover: #1c1916;
-  --accent: #d6553c;
-  --edge-text: #e7a04a;
-  --stage-bg: radial-gradient(55% 75% at 45% 50%, #221d18 0%, rgba(16, 15, 13, 0) 75%);
-  --stage-line: transparent;
-  --lb-bg: #0b0a09;
-  --kraft: #b79f77;
-  --holes: #5b4935;
+  color-scheme: dark;
+  --bg-base: #3b2a1f;
+  --tint-amount: 17%;
+  --ink: #f8ecdc;
+  --bg: var(--bg-base);
+  --text: var(--ink);
+  --muted: #d6c2aa;
+  --faint: #bda68c;
+  --line: rgba(255, 228, 194, 0.14);
+  --line-strong: rgba(255, 228, 194, 0.32);
+  --hover: rgba(255, 228, 194, 0.1);
+  --card: #4a3629;
+  --accent: #ff9274;
+  --edge-text: #f5b968;
+  --glow: #7d5a3c;
+  --shadow: rgba(18, 9, 3, 0.5);
+  --lb-bg: #2c1f17;
   --grain: 0.06;
 }
 
-/* 看片台：亮色灯箱 */
-:root[data-theme='lightbox'] {
-  color-scheme: light;
-  --bg: #e8e6e1;
-  --text: #1c1a17;
-  --muted: #6b665e;
-  --faint: #a29c92;
-  --line: rgba(28, 26, 23, 0.1);
-  --line-strong: rgba(28, 26, 23, 0.22);
-  --hover: rgba(28, 26, 23, 0.06);
-  --card: #f3f2ee;
-  --card-hover: #faf9f6;
-  --accent: #b8432e;
-  --edge-text: #a8640f;
-  --stage-bg: radial-gradient(80% 120% at 50% 50%, #ffffff 0%, #fdfcfa 50%, #f1efea 100%);
-  --stage-line: rgba(28, 26, 23, 0.08);
-  --lb-bg: #f4f3ef;
-  --kraft: #d2bc92;
-  --holes: #fffdf6;
-  --grain: 0.05;
+/* 点进一卷：背景、强调色、光感都从这卷胶片的颜色推出来（--tint 由 theme.ts 写入） */
+:root[data-tinted] {
+  --bg: color-mix(in srgb, var(--bg-base), var(--tint) var(--tint-amount));
+  --muted: color-mix(in srgb, var(--ink) 80%, var(--bg));
+  --faint: color-mix(in srgb, var(--ink) 72%, var(--bg));
+  --edge-text: color-mix(in srgb, var(--tint), var(--ink) 58%);
+  --accent: color-mix(in srgb, var(--tint), var(--ink) 45%);
+  --line: color-mix(in srgb, var(--tint) 30%, transparent);
+  --line-strong: color-mix(in srgb, color-mix(in srgb, var(--tint), var(--ink) 40%) 50%, transparent);
+}
+
+:root[data-theme='lightbox'][data-tinted] {
+  --glow: color-mix(in srgb, #fffdf8, var(--tint) 5%);
+  --lb-bg: color-mix(in srgb, #fbf6ed, var(--tint) 9%);
+}
+
+:root[data-theme='darkroom'][data-tinted] {
+  --glow: color-mix(in srgb, #7d5a3c, var(--tint) 50%);
+  --lb-bg: color-mix(in srgb, #2c1f17, var(--tint) 12%);
 }
 
 *,
@@ -58,6 +77,8 @@
 }
 
 html {
+  background: var(--bg);
+  transition: background-color 0.6s ease;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -67,7 +88,7 @@ body {
   color: var(--text);
   font: 15px/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.3s, color 0.3s;
+  transition: background-color 0.6s ease, color 0.3s;
   overflow-x: hidden;
 }
 

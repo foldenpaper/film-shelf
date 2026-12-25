@@ -2,7 +2,7 @@
 export interface FrameInfo {
   /** 卷文件夹里的文件名 */
   file: string;
-  /** 片边上印的帧号 */
+  /** 底片上的帧号 */
   number: number;
   /** 文件版本（大小+修改时间），用于浏览器缓存 */
   v: string;
@@ -10,6 +10,8 @@ export interface FrameInfo {
   id?: string;
   /** 云盘预览图链接 */
   thumb?: string;
+  /** 摆正后的宽高比（宽 / 高），云盘没给就等图片加载后再定 */
+  ratio?: number;
   note?: string;
 }
 
@@ -34,7 +36,7 @@ export interface RollSummary {
   color: string;
   frameCount: number;
   cover: FrameInfo | null;
-  /** 片盒墙卡片上露出来的前几格 */
+  /** 片盒墙卡片上的几张，封面在最前 */
   preview: FrameInfo[];
   warnings?: string[];
 }
@@ -50,6 +52,8 @@ export interface LibraryInfo {
   frameCount: number;
   scannedAt: number;
   error?: string;
+  /** 这次没读到的文件夹 */
+  skipped?: string[];
 }
 
 export interface RollsResponse {

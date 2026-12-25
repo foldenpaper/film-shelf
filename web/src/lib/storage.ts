@@ -8,6 +8,9 @@ export interface Entry {
   id?: string;
   /** 云盘生成的预览图链接 */
   thumb?: string;
+  /** 照片摆正后的宽高（像素），云盘不一定给 */
+  width?: number;
+  height?: number;
 }
 
 /** 胶片的存放处。路径相对于胶片根目录，用 / 分隔，'' 表示根目录。 */

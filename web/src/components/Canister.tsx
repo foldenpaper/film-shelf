@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import { LuckyC200, isLuckyC200 } from './canisters/LuckyC200';
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
 const mix = (c: string, other: string, pct: number) => `color-mix(in srgb, ${c}, ${other} ${pct}%)`;
 
 /** 135 暗盒侧视图。通用造型：彩色筒身 + 白色标签，片从右侧的绒布口出来。 */
-export function Canister({ color, iso, film, process, className = '' }: Props) {
+export const Canister = memo(function Canister({ color, iso, film, process, className = '' }: Props) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const body = `cb${uid}`;
   const metal = `cm${uid}`;
@@ -83,4 +83,4 @@ export function Canister({ color, iso, film, process, className = '' }: Props) {
       </text>
     </svg>
   );
-}
+});

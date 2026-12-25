@@ -2,7 +2,7 @@
   "name": "film-shelf",
   "version": "0.1.0",
   "private": true,
-  "description": "把冲扫的胶片像拉开的片条一样展示，照片只从 Google 云盘读取",
+  "description": "一卷一卷地看冲扫好的胶片照片，照片只从 Google 云盘读取",
   "type": "module",
   "scripts": {
     "dev": "vite",

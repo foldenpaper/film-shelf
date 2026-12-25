@@ -15,7 +15,7 @@ describe('DriveAdapter', () => {
       const q = url.searchParams.get('q') ?? '';
       if (q.startsWith("'ROOT'")) {
         return url.searchParams.get('pageToken')
-          ? json({ files: [{ id: 'F2', name: '000018820002.tif', mimeType: 'image/tiff', size: '18212572', modifiedTime: '2026-11-28T09:21:08Z', thumbnailLink: 'https://lh3.googleusercontent.com/drive-storage/abc=s220' }] })
+          ? json({ files: [{ id: 'F2', name: '000018820002.tif', mimeType: 'image/tiff', size: '18212572', modifiedTime: '2026-11-28T09:21:08Z', thumbnailLink: 'https://lh3.googleusercontent.com/drive-storage/abc=s220', imageMediaMetadata: { width: 3000, height: 2000, rotation: 1 } }] })
           : json({ nextPageToken: 'p2', files: [
               { id: 'D1', name: '2026.11.24-乐凯c200', mimeType: 'application/vnd.google-apps.folder' },
               { id: 'X', name: '.DS_Store', mimeType: 'application/octet-stream' },
@@ -28,11 +28,19 @@ describe('DriveAdapter', () => {
     const a = new DriveAdapter(() => 'tok', 'ROOT', '胶片');
     const root = await a.list('');
     expect(root.map((e) => [e.name, e.isDir])).toEqual([['2026.11.24-乐凯c200', true], ['000018820002.tif', false]]);
-    expect(root[1]).toMatchObject({ size: 18212572, id: 'F2', thumb: 'https://lh3.googleusercontent.com/drive-storage/abc=s220' });
+    expect(root[1]).toMatchObject({ size: 18212572, id: 'F2', thumb: 'https://lh3.googleusercontent.com/drive-storage/abc=s220', width: 2000, height: 3000 });
     await a.list('2026.11.24-乐凯c200');
     expect(new TextDecoder().decode(await a.read('2026.11.24-乐凯c200/roll.json'))).toContain('FM2');
     expect(calls.every((c) => c.auth === 'Bearer tok')).toBe(true);
     expect(calls[1].url.searchParams.get('pageToken')).toBe('p2');
+  });
+
+  it('限流和临时故障会自动重试', async () => {
+    const replies = [json({}, 503), json({}, 429), json({ files: [] })];
+    let calls = 0;
+    vi.stubGlobal('fetch', async () => replies[calls++]);
+    expect(await new DriveAdapter(() => 'tok', 'ROOT', '胶片').list('')).toEqual([]);
+    expect(calls).toBe(3);
   });
 
   it('401 变成“登录已过期”', async () => {
@@ -61,6 +69,6 @@ describe('预览图地址', () => {
   });
   it('没有预览图链接时用备用地址', () => {
     expect(previewUrl({ ...f, thumb: undefined }, 'thumb')).toBe(fallbackUrl(f, 'thumb'));
-    expect(fallbackUrl(f, 'thumb')).toBe('https://drive.google.com/thumbnail?id=F1&sz=s1000');
+    expect(fallbackUrl(f, 'thumb')).toBe('https://drive.google.com/thumbnail?id=F1&sz=s800');
   });
 });

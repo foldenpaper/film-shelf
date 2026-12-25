@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RollSummary, RollsResponse } from '../../../shared/types';
 import { cachedRolls, fetchRolls, filmLabel, refreshLibrary } from '../api';
-import { reauthenticate } from '../auth';
+import { ErrorNotice } from '../components/ErrorNotice';
+import { ColorWall } from '../components/ColorWall';
 import { RollCard } from '../components/RollCard';
 import { TopBar } from '../components/TopBar';
 
@@ -27,10 +28,15 @@ export function Shelf() {
 
   useEffect(() => {
     load();
-    return () => {
-      savedScroll = window.scrollY;
-    };
   }, []);
+
+  // 要在页面换掉之前记下位置，换掉之后浏览器已经把滚动位置截短了
+  useLayoutEffect(
+    () => () => {
+      savedScroll = window.scrollY;
+    },
+    [],
+  );
 
   useEffect(() => {
     savedFilter = filter;
@@ -75,6 +81,7 @@ export function Shelf() {
   }, [rolls, filter]);
 
   const info = data?.info;
+  const problem = error ?? info?.error;
 
   return (
     <div className="wrap">
@@ -115,25 +122,30 @@ export function Shelf() {
         )}
       </section>
 
-      {(error || info?.error) && (
-        <div className="notice">
-          <strong>没读到胶片</strong>
-          <p>{error ?? info?.error}</p>
-          {/登录已过期/.test(error ?? info?.error ?? '') && (
-            <p>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => reauthenticate().then(refresh).catch((e: Error) => setError(e.message))}
-              >
-                重新登录
-              </button>
-            </p>
-          )}
-        </div>
+      {problem && (
+        <ErrorNotice
+          title={rolls.length ? '没能刷新，下面是上次读到的' : '没读到胶片'}
+          message={problem}
+          onRetry={refresh}
+          onError={setError}
+        />
       )}
 
-      {!data && !error && <p className="state">正在读取胶片…</p>}
+      {!problem && !!info?.skipped?.length && (
+        <ErrorNotice
+          title={`有 ${info.skipped.length} 个文件夹没读到`}
+          message={info.skipped.join('、')}
+          onRetry={refresh}
+          onError={setError}
+        />
+      )}
+
+      {!data && !error && (
+        <div className="reading" role="status">
+          <ColorWall busy />
+          <p className="state">正在读取胶片…</p>
+        </div>
+      )}
 
       {data && !rolls.length && !info?.error && (
         <div className="empty">
@@ -155,8 +167,8 @@ export function Shelf() {
             </span>
           </div>
           <div className="grid">
-            {list.map((r) => (
-              <RollCard key={r.id} roll={r} />
+            {list.map((r, i) => (
+              <RollCard key={r.id} roll={r} index={i} />
             ))}
           </div>
         </section>

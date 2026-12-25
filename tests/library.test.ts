@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Library } from '../web/src/lib/library';
+import { AuthExpiredError } from '../web/src/lib/drive';
 import type { Entry, StorageAdapter } from '../web/src/lib/storage';
 
 /** 内存里的假云盘：路径 → 文件内容（目录用 null） */
@@ -60,6 +61,31 @@ describe('Library', () => {
   it('黑白卷和流水号文件名', async () => {
     const hp5 = (await new Library(new MemoryAdapter(files)).list()).find((r) => r.folder.startsWith('2025/'))!;
     expect(hp5).toMatchObject({ film: 'HP5 400', process: 'BW', frameCount: 2 });
+  });
+
+  it('某一卷没读到时说出来，并保留上次的内容', async () => {
+    const adapter = new MemoryAdapter(files);
+    const list = adapter.list.bind(adapter);
+    const lib = new Library(adapter);
+    await lib.list();
+    adapter.list = (p) => (p.startsWith('2026.11.24') ? Promise.reject(new Error('503')) : list(p));
+    await lib.ensure(true);
+    expect((await lib.list()).map((r) => r.folder)).toContain('2026.11.24-乐凯c200');
+    expect(lib.info()).toMatchObject({ rollCount: 3, skipped: ['2026.11.24-乐凯c200'] });
+    adapter.list = list;
+    await lib.ensure(true);
+    expect(lib.info().skipped).toBeUndefined();
+  });
+
+  it('扫描中途登录过期不当成空文件夹，之后可以马上重试', async () => {
+    const adapter = new MemoryAdapter(files);
+    const list = adapter.list.bind(adapter);
+    const lib = new Library(adapter);
+    adapter.list = (p) => (p ? Promise.reject(new AuthExpiredError()) : list(p));
+    expect(await lib.list()).toEqual([]);
+    expect(lib.info().error).toMatch(/登录已过期/);
+    adapter.list = list;
+    expect(await lib.list()).toHaveLength(3);
   });
 
   it('读不到根目录时报错而不是崩溃', async () => {

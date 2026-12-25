@@ -35,11 +35,12 @@ export const refreshLibrary = () => lib().ensure(true);
 
 export const imgUrl = (_rollId: string, f: FrameInfo, size: Size) => previewUrl(f, size);
 
-/** <img onError>：预览图链接失效时换用备用地址 */
-export function imgFallback(f: FrameInfo, size: Size) {
+/** <img onError>：预览图链接失效时换用备用地址，备用地址也不行才算失败 */
+export function imgFallback(f: FrameInfo, size: Size, onFail?: () => void) {
   return (e: { currentTarget: HTMLImageElement }) => {
     const alt = fallbackUrl(f, size);
     if (alt && e.currentTarget.src !== alt) e.currentTarget.src = alt;
+    else onFail?.();
   };
 }
 

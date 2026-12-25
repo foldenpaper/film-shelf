@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { HashRouter, Link, Route, Routes } from 'react-router-dom';
 import { setLibrary } from './api';
 import { setReauth, setToken, currentToken } from './auth';
+import { ColorWall } from './components/ColorWall';
 import { TopBar } from './components/TopBar';
 import { AuthExpiredError, DriveAdapter, findFolder, prepareSignIn, savedToken } from './lib/drive';
 import { errorMessage } from './lib/hash';
@@ -38,6 +39,7 @@ function Gate() {
   const settings = loadSettings();
   const [phase, setPhase] = useState<Phase>({ name: 'preparing' });
   const signIn = useRef<(() => Promise<string>) | null>(null);
+  const [canSignIn, setCanSignIn] = useState(false);
 
   const connect = useCallback(
     async (token: string) => {
@@ -57,6 +59,9 @@ function Gate() {
 
   useEffect(() => {
     let cancelled = false;
+    // 有没过期的登录就直接读云盘，不等 Google 登录组件加载
+    const t = savedToken();
+    if (t) connect(t);
     prepareSignIn(settings.clientId)
       .then((fn) => {
         if (cancelled) return;
@@ -65,11 +70,16 @@ function Gate() {
         setReauth(async () => {
           setToken(await fn());
         });
-        const t = savedToken();
-        if (t) connect(t);
-        else setPhase({ name: 'signedOut' });
+        setCanSignIn(true);
+        if (!t) setPhase({ name: 'signedOut' });
       })
-      .catch((err) => !cancelled && setPhase({ name: 'error', error: errorMessage(err) }));
+      .catch((err) => {
+        if (cancelled) return;
+        // 已经用旧登录打开了就不打断；正停在登录页的话说明按钮为什么不能用
+        setPhase((p) =>
+          p.name === 'ready' || p.name === 'connecting' ? p : { name: 'error', error: errorMessage(err) },
+        );
+      });
     return () => {
       cancelled = true;
     };
@@ -77,6 +87,7 @@ function Gate() {
 
   const onSignIn = () => {
     if (!signIn.current) return;
+    setPhase({ name: 'signedOut' });
     signIn.current()
       .then(connect)
       .catch((err) => setPhase({ name: 'signedOut', error: errorMessage(err) }));
@@ -98,37 +109,44 @@ function Gate() {
       <Route
         path="*"
         element={
-          <div className="wrap">
-            <TopBar />
-            <section className="signin">
-              <h1>胶片架</h1>
-              {phase.name === 'preparing' && <p className="state">正在准备…</p>}
-              {phase.name === 'connecting' && <p className="state">正在打开 Google 云盘里的「{settings.folder}」…</p>}
-              {phase.name === 'signedOut' && (
-                <>
-                  <p className="signin-lead">用 Google 账号登录，只读取云盘「{settings.folder}」文件夹里的胶片。</p>
-                  <button type="button" className="btn primary big" onClick={onSignIn}>
-                    用 Google 登录
-                  </button>
-                  {phase.error && <p className="form-error">{phase.error}</p>}
-                </>
-              )}
-              {phase.name === 'error' && (
-                <div className="notice">
-                  <strong>打不开云盘</strong>
-                  <p>{phase.error}</p>
-                  <p className="signin-links">
-                    <button type="button" className="btn" onClick={() => window.location.reload()}>
-                      重试
+          <>
+            <div className="wrap">
+              <TopBar />
+            </div>
+            <div className="wrap">
+              <ColorWall busy={phase.name === 'preparing' || phase.name === 'connecting'} />
+            </div>
+            <div className="wrap">
+              <section className="signin">
+                <h1>胶片架</h1>
+                {phase.name === 'preparing' && <p className="state">正在准备…</p>}
+                {phase.name === 'connecting' && <p className="state">正在打开 Google 云盘里的「{settings.folder}」…</p>}
+                {phase.name === 'signedOut' && (
+                  <>
+                    <p className="signin-lead">用 Google 账号登录，只读取云盘「{settings.folder}」文件夹里的胶片。</p>
+                    <button type="button" className="btn primary big" onClick={onSignIn} disabled={!canSignIn}>
+                      {canSignIn ? '用 Google 登录' : '正在准备登录…'}
                     </button>
-                    <Link className="btn" to="/settings">
-                      检查设置
-                    </Link>
-                  </p>
-                </div>
-              )}
-            </section>
-          </div>
+                    {phase.error && <p className="form-error">{phase.error}</p>}
+                  </>
+                )}
+                {phase.name === 'error' && (
+                  <div className="notice">
+                    <strong>打不开云盘</strong>
+                    <p>{phase.error}</p>
+                    <p className="signin-links">
+                      <button type="button" className="btn" onClick={() => window.location.reload()}>
+                        重试
+                      </button>
+                      <Link className="btn" to="/settings">
+                        检查设置
+                      </Link>
+                    </p>
+                  </div>
+                )}
+              </section>
+            </div>
+          </>
         }
       />
     </Routes>

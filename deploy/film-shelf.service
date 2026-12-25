@@ -1,0 +1,28 @@
+[Unit]
+Description=Film shelf (localhost only, published by Tailscale Serve)
+After=network.target tailscaled.service
+
+[Service]
+Type=simple
+User=admin
+Group=admin
+WorkingDirectory=/home/admin/.local/share/film-shelf
+ExecStart=/usr/bin/python3 -IB /home/admin/.local/share/film-shelf/server.py 8770
+UMask=0077
+Restart=on-failure
+RestartSec=4
+MemoryMax=100M
+TasksMax=32
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+InaccessiblePaths=/home/admin/.ssh
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

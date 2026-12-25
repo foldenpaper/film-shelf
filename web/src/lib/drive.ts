@@ -136,16 +136,40 @@ interface DriveFile {
   size?: string;
   modifiedTime?: string;
   thumbnailLink?: string;
+  imageMediaMetadata?: { width?: number; height?: number; rotation?: number };
+}
+
+/** 云盘记的是未旋转的宽高，rotation 是顺时针转了几个 90° */
+function uprightSize(m: DriveFile['imageMediaMetadata']): { width: number; height: number } | undefined {
+  if (!m?.width || !m.height) return undefined;
+  return (m.rotation ?? 0) % 2 ? { width: m.height, height: m.width } : { width: m.width, height: m.height };
+}
+
+const RETRIES = 3;
+const TIMEOUT_MS = 20_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 断网、限流（429）和云盘临时故障（5xx）会自动重试，不让一次抖动弄丢一整卷 */
+async function driveFetch(token: string, url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= RETRIES;
+    try {
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (res.status === 401) throw new AuthExpiredError();
+      if (last || (res.status !== 429 && res.status < 500)) return res;
+    } catch (err) {
+      if (err instanceof AuthExpiredError) throw err;
+      if (last) throw new Error('连不上 Google 云盘，检查网络');
+    }
+    await sleep(300 * 2 ** attempt + Math.random() * 200);
+  }
 }
 
 export async function driveGet<T>(token: string, url: string): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  } catch {
-    throw new Error('连不上 Google 云盘，检查网络');
-  }
-  if (res.status === 401) throw new AuthExpiredError();
+  const res = await driveFetch(token, url);
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     throw new Error(`Google 云盘返回错误（${res.status}）：${body?.error?.message ?? res.statusText}`);
@@ -193,7 +217,7 @@ export class DriveAdapter implements StorageAdapter {
     do {
       const params = new URLSearchParams({
         q: `${q(parent)} in parents and trashed = false`,
-        fields: 'nextPageToken, files(id,name,mimeType,size,modifiedTime,thumbnailLink)',
+        fields: 'nextPageToken, files(id,name,mimeType,size,modifiedTime,thumbnailLink,imageMediaMetadata(width,height,rotation))',
         pageSize: '1000',
         ...(pageToken ? { pageToken } : {}),
       });
@@ -209,6 +233,7 @@ export class DriveAdapter implements StorageAdapter {
           mtime: Date.parse(f.modifiedTime ?? '') || 0,
           id: f.id,
           ...(f.thumbnailLink ? { thumb: f.thumbnailLink } : {}),
+          ...uprightSize(f.imageMediaMetadata),
         });
       }
       pageToken = data.nextPageToken ?? '';
@@ -218,10 +243,7 @@ export class DriveAdapter implements StorageAdapter {
 
   /** 只用来读 roll.json 这种小文件 */
   async read(path: string): Promise<Uint8Array> {
-    const res = await fetch(`${API}/files/${this.idOf(path)}?alt=media`, {
-      headers: { Authorization: `Bearer ${this.getToken()}` },
-    });
-    if (res.status === 401) throw new AuthExpiredError();
+    const res = await driveFetch(this.getToken(), `${API}/files/${this.idOf(path)}?alt=media`);
     if (!res.ok) throw new Error(`读取 ${path} 失败（${res.status}）`);
     return new Uint8Array(await res.arrayBuffer());
   }
@@ -232,7 +254,7 @@ export class DriveAdapter implements StorageAdapter {
 export type Size = 'mini' | 'thumb' | 'preview' | 'full';
 
 /** 长边像素。full 取云盘能给的最大预览（一般就是扫描原始分辨率） */
-const EDGE: Record<Size, number> = { mini: 400, thumb: 1000, preview: 2400, full: 6000 };
+const EDGE: Record<Size, number> = { mini: 400, thumb: 800, preview: 2400, full: 6000 };
 
 /** 云盘预览图链接末尾的 =s220 换成需要的尺寸，-rj 让它返回 JPEG（比 PNG 小得多） */
 export function previewUrl(f: FrameInfo, size: Size): string {

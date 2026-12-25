@@ -10,6 +10,7 @@ import {
   normalizeProcess,
   parseFolderName,
 } from './parse';
+import { AuthExpiredError } from './drive';
 import { errorMessage, hash, mapLimit } from './hash';
 
 /** roll.json 里可以写的字段 */
@@ -36,7 +37,9 @@ interface RollRecord {
 }
 
 const MAX_DEPTH = 2;
-const PREVIEW_FRAMES = 4;
+const PREVIEW_FRAMES = 3;
+/** 同时向云盘发出的请求数 */
+const CONCURRENCY = 8;
 
 const str = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : undefined);
 const num = (x: unknown) => {
@@ -51,6 +54,7 @@ export class Library {
   private order: string[] = [];
   private scannedAt = 0;
   private error?: string;
+  private skipped: string[] = [];
   private pending?: Promise<void>;
 
   constructor(
@@ -79,6 +83,7 @@ export class Library {
       frameCount,
       scannedAt: this.scannedAt,
       ...(this.error ? { error: this.error } : {}),
+      ...(this.skipped.length ? { skipped: this.skipped } : {}),
     };
   }
 
@@ -98,8 +103,13 @@ export class Library {
   private async scan(): Promise<void> {
     try {
       const found: { folder: string; entries: Entry[] }[] = [];
-      await this.walk('', 0, found);
-      const built = await mapLimit(found, 4, (f) => this.buildRoll(f.folder, f.entries));
+      const skipped: string[] = [];
+      await this.walk('', 0, found, skipped);
+      const built = await mapLimit(found, CONCURRENCY, (f) => this.buildRoll(f.folder, f.entries));
+      // 这次没读到的文件夹，上次读到过就先留着旧的
+      for (const r of this.records.values()) {
+        if (skipped.some((p) => r.roll.folder === p || r.roll.folder.startsWith(`${p}/`))) built.push(r);
+      }
       built.sort((a, b) => {
         const da = a.roll.developed ?? '';
         const db = b.roll.developed ?? '';
@@ -109,20 +119,22 @@ export class Library {
       this.records = new Map(built.map((r) => [r.roll.id, r]));
       this.order = built.map((r) => r.roll.id);
       this.error = undefined;
+      this.skipped = skipped.sort(naturalSort);
+      this.scannedAt = Date.now();
     } catch (err) {
       this.error = `读取胶片目录失败：${errorMessage(err)}`;
       console.error(`[library] ${this.error}`);
     }
-    this.scannedAt = Date.now();
   }
 
   /** 有照片的文件夹就是一卷；没有的话往下找一层（支持 胶片/2026/某一卷 这种按年份分的结构） */
-  private async walk(path: string, depth: number, out: { folder: string; entries: Entry[] }[]): Promise<void> {
+  private async walk(path: string, depth: number, out: { folder: string; entries: Entry[] }[], skipped: string[]): Promise<void> {
     let entries: Entry[];
     try {
       entries = await this.adapter.list(path);
     } catch (err) {
-      if (!path) throw err;
+      if (!path || err instanceof AuthExpiredError) throw err;
+      skipped.push(path);
       console.warn(`[library] 跳过 ${path}：${errorMessage(err)}`);
       return;
     }
@@ -132,7 +144,7 @@ export class Library {
     }
     if (depth >= MAX_DEPTH) return;
     const dirs = entries.filter((e) => e.isDir && !e.name.startsWith('.') && !e.name.startsWith('_'));
-    await mapLimit(dirs, 4, (d) => this.walk(joinPath(path, d.name), depth + 1, out));
+    await mapLimit(dirs, CONCURRENCY, (d) => this.walk(joinPath(path, d.name), depth + 1, out, skipped));
   }
 
   private async buildRoll(folder: string, entries: Entry[]): Promise<RollRecord> {
@@ -149,6 +161,7 @@ export class Library {
         if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('内容应该是一个 { } 对象');
         meta = json;
       } catch (err) {
+        if (err instanceof AuthExpiredError) throw err;
         warnings.push(`roll.json 没有读进来：${errorMessage(err)}`);
       }
     }
@@ -168,6 +181,7 @@ export class Library {
         v: hash(`${img.size}:${img.mtime}`).slice(0, 8),
         ...(img.id ? { id: img.id } : {}),
         ...(img.thumb ? { thumb: img.thumb } : {}),
+        ...(img.width && img.height ? { ratio: img.width / img.height } : {}),
         ...(note ? { note } : {}),
       });
     });
@@ -197,7 +211,7 @@ export class Library {
       color: color && COLOR_RE.test(color) ? color : canisterColor(film || name, process),
       frameCount: frames.length,
       cover,
-      preview: frames.slice(0, PREVIEW_FRAMES),
+      preview: cover ? [cover, ...frames.filter((f) => f !== cover)].slice(0, PREVIEW_FRAMES) : [],
       frames,
       ...(warnings.length ? { warnings } : {}),
     };
